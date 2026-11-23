@@ -70,6 +70,12 @@ Configuration keys:
 sudoctor_update_enabled: true  # explicit opt-in to APT changes
 sudoctor_auto_reboot: false     # if true, update reboots on /var/run/reboot-required
 sudoctor_services: [ssh.service, docker.service]
+sudoctor_system:                # optional; omitted keys use the defaults shown
+  load_warning_per_cpu: 1.5     # 15-minute load / CPU count
+  memory_warning_percent: 15    # available memory below this warns
+  memory_critical_percent: 5    # below this is critical and fails check
+  swap_warning_percent: 80      # swap use at or above this warns...
+  swap_memory_percent: 25       # ...only while available memory is below this; 100 = swap alone warns
 sudoctor_security:
   ssh:
     context: {user: deploy, addr: 192.0.2.10} # optional sshd -T -C connection context
@@ -104,6 +110,8 @@ sudoctor_tmux:
 ```
 
 `command` is an intentionally **trusted shell command**. Never insert secrets or untrusted user input in inventory YAML, as the generated configuration is world-readable to allow unprivileged service startup. Keep secrets in restricted application environment files, not in command lines. Add actual application health probes; an existing tmux window is *not* proof of health.
+
+System checks judge values the collector already reads from `/proc`: uptime (informational), 15-minute load per CPU, available memory (`MemAvailable`, not used memory, because Linux fills free memory with cache), and swap. Swap use alone does not warn, because idle pages parked in swap are normal; it warns only when available memory is also low. Only available memory can be critical. A critical result fails `check`, and the post-reboot wait keeps retrying until it clears or times out. Rerun setup after changing thresholds so the host's `/etc/sudoctor/health.json` is regenerated.
 
 Security checks run read-only through the existing SSH collector and do not install host tools. If a probe command is unavailable or inaccessible, the related result is unknown. SSH policy uses `sshd -T`; without a context it describes global/default settings, and a configured context only evaluates that connection's `Match` rules. SSH service availability is separate from authentication policy. The failed-login check counts matching SSH unit journal messages in the last 24 hours, which can contain multiple messages per attempt. Security update candidates reuse the cached APT observation. Time synchronization uses `timedatectl` when available and falls back to `chronyc tracking`.
 

@@ -56,6 +56,9 @@
     "sudoctor_tmux": {
       "$ref": "#/definitions/tmux"
     },
+    "sudoctor_system": {
+      "$ref": "#/definitions/system"
+    },
     "sudoctor_security": {
       "$ref": "#/definitions/security"
     }
@@ -394,6 +397,18 @@
       "description": "Persistent tmux sessions started by setup and restored at boot or during recovery.",
       "items": {
         "$ref": "#/definitions/tmuxSession"
+      }
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "System health thresholds. Omitted keys use the collector defaults shown.",
+      "properties": {
+        "load_warning_per_cpu": {"type": "number", "exclusiveMinimum": 0, "default": 1.5, "description": "Warn when the 15-minute load divided by CPU count reaches this value."},
+        "memory_warning_percent": {"type": "number", "minimum": 0, "maximum": 100, "default": 15, "description": "Warn when available memory is below this percentage of total."},
+        "memory_critical_percent": {"type": "number", "minimum": 0, "maximum": 100, "default": 5, "description": "Critical when available memory is below this percentage of total. Critical fails check and keeps the post-reboot wait retrying."},
+        "swap_warning_percent": {"type": "number", "minimum": 0, "maximum": 100, "default": 80, "description": "Warn when swap use reaches this percentage, but only while available memory is below swap_memory_percent."},
+        "swap_memory_percent": {"type": "number", "minimum": 0, "maximum": 100, "default": 25, "description": "Swap warnings apply only while available memory is below this percentage. 100 makes swap warn on usage alone."}
       }
     },
     "diskWarningPercent": {

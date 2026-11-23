@@ -333,6 +333,67 @@ def security_checks(cfg, now, os_checks):
     return checks
 
 
+SYSTEM_DEFAULTS = {'load_warning_per_cpu': 1.5, 'memory_warning_percent': 15, 'memory_critical_percent': 5,
+                   'swap_warning_percent': 80, 'swap_memory_percent': 25}
+
+
+def system_checks(memory, uptime_hours, load_average, cpus, policy=None):
+    """Judge resource fields already collected; values stay in their legacy report fields too."""
+    checks = []
+    limits = {**SYSTEM_DEFAULTS, **(policy or {})}
+    load_warn, mem_warn, mem_crit = limits['load_warning_per_cpu'], limits['memory_warning_percent'], limits['memory_critical_percent']
+    swap_warn, swap_mem = limits['swap_warning_percent'], limits['swap_memory_percent']
+
+    def add(key, label, value, message, status='ok'):
+        checks.append({'id': 'system.' + key, 'category': 'system', 'label': label,
+                       'value': value, 'message': message, 'status': status})
+
+    if uptime_hours is None:
+        add('uptime', 'Uptime', None, '/proc/uptime unavailable', 'unknown')
+    else:
+        add('uptime', 'Uptime', uptime_hours, f'Up {uptime_hours / 24:.1f} days. Informational only.')
+
+    if load_average is None or not cpus:
+        add('load', 'Load per CPU', None, 'Load average or CPU count unavailable', 'unknown')
+    else:
+        per_cpu = round(load_average[2] / cpus, 2)
+        add('load', 'Load per CPU', per_cpu,
+            f'15-minute load {load_average[2]:.2f} on {cpus} CPUs ({per_cpu:.2f} per CPU). '
+            f'Warns at {load_warn:g} per CPU; load also counts tasks waiting on disk.',
+            'warning' if per_cpu >= load_warn else 'ok')
+
+    total, available = memory.get('MemTotal'), memory.get('MemAvailable')
+    if not total or available is None:
+        add('memory', 'Available memory', None, 'MemTotal or MemAvailable unavailable in /proc/meminfo', 'unknown')
+    else:
+        percent = round(100 * available / total, 1)
+        add('memory', 'Available memory', percent,
+            f'{available} MB of {total} MB available ({percent}%). Warns below {mem_warn:g}%, critical below {mem_crit:g}%.',
+            'critical' if percent < mem_crit else 'warning' if percent < mem_warn else 'ok')
+
+    swap_total, swap_free = memory.get('SwapTotal'), memory.get('SwapFree')
+    if swap_total is None or swap_free is None:
+        add('swap', 'Swap usage', None, 'SwapTotal or SwapFree unavailable in /proc/meminfo', 'unknown')
+    elif swap_total == 0:
+        add('swap', 'Swap usage', None, 'No swap configured')
+    else:
+        percent = round(100 * (swap_total - swap_free) / swap_total, 1)
+        tight = bool(total) and available is not None and 100 * available / total < swap_mem
+        add('swap', 'Swap usage', percent,
+            f'{swap_total - swap_free} MB of {swap_total} MB swap used ({percent}%). ' +
+            (f'Warns at {swap_warn:g}%.' if swap_mem >= 100 else
+             f'Warns at {swap_warn:g}% only while available memory is below {swap_mem:g}%; idle pages in swap are normal.'),
+            'warning' if percent >= swap_warn and tight else 'ok')
+    return checks
+
+
+def cpu_count():
+    try:
+        return len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        return os.cpu_count()
+
+
 def collect(cfg):
     issues = []
     warnings = []
@@ -392,8 +453,15 @@ def collect(cfg):
         elif not result['running'] or result['windows_missing'] or result['panes_missing']:
             issues.append('tmux missing session/windows/panes: ' + item['name'])
 
-    checks, pending, reboot = os_update_checks()
-    checks.extend(security_checks(cfg, datetime.datetime.now(datetime.timezone.utc), checks))
+    try:
+        load_average = [round(v, 2) for v in os.getloadavg()]
+    except OSError:
+        load_average = None
+    checks = system_checks(memory, uptime_hours, load_average, cpu_count(), cfg.get('system'))
+    os_checks, pending, reboot = os_update_checks()
+    checks.extend(os_checks)
+    checks.extend(security_checks(cfg, datetime.datetime.now(datetime.timezone.utc), os_checks))
+    issues.extend(check['label'] + ': ' + check['message'] for check in checks if check['status'] == 'critical')
     warnings.extend(check['label'] + ': ' + check['message'] for check in checks
                     if check['status'] == 'warning' and check['id'] != 'security.updates')
     return {
@@ -403,7 +471,7 @@ def collect(cfg):
         'issues': issues,
         'warnings': warnings,
         'uptime_hours': uptime_hours,
-        'load_average': [round(v, 2) for v in os.getloadavg()],
+        'load_average': load_average,
         'memory_mb': memory,
         'root_disk_used_percent': disk_used,
         'root_disk_free_mb': free_mb,

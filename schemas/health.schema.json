@@ -20,6 +20,9 @@
     "tmux": {
       "$ref": "inventory.schema.json#/definitions/tmux"
     },
+    "system": {
+      "$ref": "inventory.schema.json#/definitions/system"
+    },
     "security": {
       "$ref": "inventory.schema.json#/definitions/security"
     },

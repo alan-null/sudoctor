@@ -132,5 +132,55 @@ class OSHealthTests(unittest.TestCase):
         self.assertEqual(next(c for c in checks if c['id'] == 'security.time')['status'], 'ok')
 
 
+class SystemHealthTests(unittest.TestCase):
+    def checks(self, memory, uptime=48.0, load=(0.5, 0.5, 0.5), cpus=2):
+        return {c['id']: c for c in health.system_checks(memory, uptime, list(load) if load else None, cpus)}
+
+    def test_healthy_resources_pass(self):
+        checks = self.checks({'MemTotal': 8000, 'MemAvailable': 6000, 'SwapTotal': 2000, 'SwapFree': 1900})
+        self.assertEqual({c['status'] for c in checks.values()}, {'ok'})
+        self.assertEqual(checks['system.memory']['value'], 75.0)
+        self.assertEqual(checks['system.swap']['value'], 5.0)
+        self.assertEqual(checks['system.load']['value'], 0.25)
+        self.assertTrue(all(c['category'] == 'system' for c in checks.values()))
+
+    def test_thresholds(self):
+        checks = self.checks({'MemTotal': 8000, 'MemAvailable': 3000, 'SwapTotal': 2000, 'SwapFree': 100})
+        self.assertEqual(checks['system.swap']['status'], 'ok')
+        checks = self.checks({'MemTotal': 8000, 'MemAvailable': 1000, 'SwapTotal': 2000, 'SwapFree': 300}, load=(9, 9, 3))
+        self.assertEqual(checks['system.memory']['status'], 'warning')
+        self.assertEqual(checks['system.swap']['status'], 'warning')
+        self.assertEqual(checks['system.load']['status'], 'warning')
+        checks = self.checks({'MemTotal': 8000, 'MemAvailable': 300, 'SwapTotal': 0, 'SwapFree': 0})
+        self.assertEqual(checks['system.memory']['status'], 'critical')
+        self.assertEqual(checks['system.swap']['status'], 'ok')
+        self.assertIn('No swap configured', checks['system.swap']['message'])
+
+    def test_policy_overrides_defaults(self):
+        memory = {'MemTotal': 8000, 'MemAvailable': 1000, 'SwapTotal': 2000, 'SwapFree': 1000}
+        policy = {'memory_warning_percent': 10, 'swap_warning_percent': 40, 'swap_memory_percent': 100, 'load_warning_per_cpu': 5}
+        checks = {c['id']: c for c in health.system_checks(memory, 1.0, [9, 9, 9], 2, policy)}
+        self.assertEqual(checks['system.memory']['status'], 'ok')
+        self.assertEqual(checks['system.swap']['status'], 'warning')
+        self.assertEqual(checks['system.load']['status'], 'ok')
+        self.assertIn('Warns below 10%', checks['system.memory']['message'])
+
+    def test_missing_evidence_is_unknown(self):
+        checks = self.checks({}, uptime=None, load=None, cpus=None)
+        self.assertEqual({c['status'] for c in checks.values()}, {'unknown'})
+        self.assertEqual(len(checks), 4)
+
+    def test_critical_check_marks_report_critical(self):
+        low = [{'id': 'system.memory', 'category': 'system', 'label': 'Available memory',
+                'value': 3.0, 'message': 'low', 'status': 'critical'}]
+        with patch.object(health, 'system_checks', return_value=low), \
+                patch.object(health, 'os_update_checks', return_value=([], 0, False)), \
+                patch.object(health, 'security_checks', return_value=[]):
+            report = health.collect({})
+        self.assertEqual(report['status'], 'critical')
+        self.assertIn('Available memory: low', report['issues'])
+        self.assertEqual(report['checks'][0]['id'], 'system.memory')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -43,7 +43,7 @@ class Schemas(unittest.TestCase):
                     config = yaml.safe_load(path.read_text())
                     self.valid(config)
                     merged = {**defaults, **config}
-                    health = {key: merged['sudoctor_' + key] for key in ('services', 'docker', 'tcp', 'http', 'tmux', 'disk_warning_percent', 'min_free_mb', 'security')}
+                    health = {key: merged['sudoctor_' + key] for key in ('services', 'docker', 'tcp', 'http', 'tmux', 'disk_warning_percent', 'min_free_mb', 'system', 'security')}
                     self.valid(health, 'health.schema.json')
                     for session in merged['sudoctor_tmux']:
                         self.valid(session, 'tmux.schema.json')
@@ -52,6 +52,7 @@ class Schemas(unittest.TestCase):
         self.valid({})
         self.valid({'ansible_user': 'alan', 'custom_app_dir': '/srv/app', 'sudoctor_update_enabled': True})
         self.valid({'sudoctor_docker': ['worker', {'name': 'api', 'require_healthy': True}]})
+        self.valid({'sudoctor_system': {'load_warning_per_cpu': 2, 'memory_warning_percent': 10, 'swap_memory_percent': 100}})
         self.valid({'sudoctor_security': {'ssh': {'context': {'user': 'alice', 'addr': '192.0.2.1'}}, 'allowed_listeners': ['127.0.0.1:22'], 'certificates': [{'name': 'api', 'host': 'api.example.test', 'warning_days': 14}]}})
 
     def test_schema_examples(self):
@@ -64,6 +65,9 @@ class Schemas(unittest.TestCase):
             {'sudoctor_auto_reboot': 'false'},
             {'sudoctor_min_free_mb': -1},
             {'sudoctor_disk_warning_percent': 101},
+            {'sudoctor_system': {'memory_warning_percent': 101}},
+            {'sudoctor_system': {'load_warning_per_cpu': 0}},
+            {'sudoctor_system': {'cpu_warning': 90}},
             {'sudoctor_services': ['ssh.service', 'ssh.service']},
             {'sudoctor_docker': [{'name': 'app', 'healthy': True}]},
             {'sudoctor_tcp': [{'name': 'api', 'host': 'localhost', 'port': 65536}]},
