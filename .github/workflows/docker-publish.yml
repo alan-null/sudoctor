@@ -22,6 +22,10 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: test "v$(cat VERSION)" = "$GITHUB_REF_NAME" || { echo "::error::VERSION ($(cat VERSION)) does not match tag $GITHUB_REF_NAME"; exit 1; }
 
+      - name: Check CHANGELOG entry
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python3 scripts/sudoctor-release-notes.py "$GITHUB_REF_NAME" > /dev/null || { echo "::error::CHANGELOG.md has no entry for $GITHUB_REF_NAME"; exit 1; }
+
       - name: Run test suite
         run: docker run --rm --volume "$PWD:/work:ro" --workdir /work python:3.12-slim sh -c 'apt-get update && apt-get install -y --no-install-recommends tmux && pip install --quiet "jsonschema>=4.18,<5" "PyYAML>=6,<7" && python -B -m unittest discover -s tests -v'
 
@@ -91,6 +95,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -99,7 +106,9 @@ jobs:
         run: |
           version="${TAG#v}"
           image="ghcr.io/${REPOSITORY,,}"
-          cat > notes.md <<NOTES
+          python3 scripts/sudoctor-release-notes.py "$TAG" > notes.md
+          cat >> notes.md <<NOTES
+
           ## Update
 
           With Docker Compose, from the \`docker/\` directory:
@@ -115,5 +124,7 @@ jobs:
 
           - [\`${image}-scheduler:${version}\`](https://github.com/${REPOSITORY}/pkgs/container/${REPOSITORY#*/}-scheduler)
           - [\`${image}-dashboard:${version}\`](https://github.com/${REPOSITORY}/pkgs/container/${REPOSITORY#*/}-dashboard)
+
+          **Full changelog:** [CHANGELOG.md](https://github.com/${REPOSITORY}/blob/${TAG}/CHANGELOG.md)
           NOTES
-          gh release create "$TAG" --repo "$REPOSITORY" --title "$TAG" --notes-file notes.md --generate-notes --verify-tag
+          gh release create "$TAG" --repo "$REPOSITORY" --title "$TAG" --notes-file notes.md --verify-tag
