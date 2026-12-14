@@ -6,6 +6,8 @@ Add entries under **Unreleased** as changes land. When releasing, rename that se
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Added
 
 - System health checks for uptime, 15-minute load per CPU, available memory, and swap, with thresholds you can override per host through `sudoctor_system`, and a System health module in the dashboard. Swap warns only while available memory is also low.
@@ -31,5 +33,6 @@ First versioned release.
 - Notifications from scheduled checks to ntfy, Discord, Slack, webhooks, or custom plugins, configured with rules and providers, with a preview command and a dashboard page for open alerts and recent deliveries.
 - Version shown in the dashboard footer, with a notice when a newer release exists or the dashboard and scheduler versions differ. Set `SUDOCTOR_UPDATE_CHECK=false` to turn off the release check.
 
-[Unreleased]: https://github.com/alan-null/sudoctor/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/alan-null/sudoctor/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/alan-null/sudoctor/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/alan-null/sudoctor/releases/tag/v0.1.0
