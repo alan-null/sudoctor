@@ -13,6 +13,7 @@ Add entries under **Unreleased** as changes land. When releasing, rename that se
 
 ### Changed
 
+- The dashboard Overview is now an at-a-glance view: hosts counted by status, and one tile per host with its main finding and disk and memory use, hosts needing attention first. Full reports moved to a separate Hosts page.
 - Critical checks now count as report issues, so available memory below the critical threshold fails `check`.
 
 ## [0.1.0] - 2026-11-18
